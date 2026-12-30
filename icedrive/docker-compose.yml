@@ -44,8 +44,8 @@ services:
       - /dev/fuse:/dev/fuse
     # GUI is published on loopback ONLY. Auth + TLS are enforced inside the container.
     # No VNC/websockify port is ever published.
-    ports:
-      - "127.0.0.1:${GUI_PORT:-6443}:8443"
+    #ports:
+    #  - "127.0.0.1:${GUI_PORT:-6443}:8443"
     volumes:
       - ${DATA_DIR:-/volume1/docker/icedrive}/config:/config   # login/keyring, TLS, auth, app settings
       - ${DATA_DIR:-/volume1/docker/icedrive}/cache:/cache      # set the app's cache location to /cache in Settings
