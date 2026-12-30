@@ -7,6 +7,7 @@ DATA_DIR="${DATA_DIR:-/volume1/docker/icedrive}"
 MOUNT_DIR="${MOUNT_DIR:-$DATA_DIR/mount}"
 export MOUNT_DIR
 HERE="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$DATA_DIR/logs" 2>/dev/null
 LOG="$DATA_DIR/logs/boot.log"
 
 {

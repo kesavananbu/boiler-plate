@@ -10,7 +10,7 @@ if [ "$(id -u)" = "0" ]; then
   [ -n "$_pid" ] && exec setpriv --reuid="$(stat -c %u /proc/$_pid)" --regid="$(stat -c %g /proc/$_pid)" --clear-groups "$0" "$@"
 fi
 paths=("$@")
-[ ${#paths[@]} -eq 0 ] && paths=("$HOME/Icedrive/Mount" "$HOME/Icedrive/MountCrypto")
+[ ${#paths[@]} -eq 0 ] && paths=("/config/Icedrive/Mount" "/config/Icedrive/MountCrypto")
 rc=0
 for d in "${paths[@]}"; do
   if ! grep -qE " ${d//\//\\/} fuse" /proc/self/mountinfo 2>/dev/null; then

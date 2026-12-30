@@ -10,51 +10,53 @@ services:
     # first and would fail with "pull access denied"). `build` = always build from this Dockerfile on up.
     pull_policy: build
     container_name: icedrive
-    init: true
-    # No `user:` here: the entrypoint starts as root for <1 s, maps the app user to ICEDRIVE_WEB_UID/GID
-    # (from secret.env at runtime), then permanently drops to that non-root user.
+    # No `user:` here: the base image starts as root for a moment, maps its app user to ICEDRIVE_WEB_UID/GID
+    # (from secret.env at runtime), then runs every service as that non-root user.
     restart: unless-stopped
     stop_grace_period: 30s
     shm_size: 512m                                        # WebKit needs shared memory
     mem_limit: ${MEM_LIMIT:-2g}
     # Secrets + identity come from the env file (Portainer data folder), never from this repo:
     #   ICEDRIVE_WEB_USERNAME, ICEDRIVE_WEB_PASSWORD (>= 12 chars), ICEDRIVE_WEB_UID, ICEDRIVE_WEB_GID
-    # They are read at container runtime; the entrypoint refuses to start if any is missing/invalid.
+    # They are read at container runtime; the container refuses to start if any is missing/invalid.
     env_file:
       - ${ICEDRIVE_SECRET_ENV:-/data/secret.env}
     environment:
       - TZ=${TZ:-Asia/Kolkata}
-      - SCREEN=${SCREEN:-1600x900}
+      - DISPLAY_WIDTH=${DISPLAY_WIDTH:-1600}
+      - DISPLAY_HEIGHT=${DISPLAY_HEIGHT:-900}
       - SAFE_GRAPHICS=${SAFE_GRAPHICS:-false}
       - FUSE_ALLOW_OTHER=${FUSE_ALLOW_OTHER:-false}
-      - GUI_TLS_SAN=${GUI_TLS_SAN:-}
-    # Minimum for FUSE without privileged mode. NOTE: do not add no-new-privileges;
+    # Minimum for FUSE without privileged mode (found by testing). NOTE: do not add no-new-privileges;
     # it breaks the setuid fusermount3 helper that non-root FUSE mounts rely on.
-    # SETUID/SETGID/CHOWN/SETPCAP are used only by the entrypoint's first second to map ids and drop
-    # root; they are removed from the bounding set afterwards. SYS_ADMIN stays (FUSE).
+    # Only the first second of start-up (the base image's init, as root) uses CHOWN/SETUID/SETGID/
+    # DAC_OVERRIDE/FOWNER/KILL/SETPCAP/NET_BIND_SERVICE; the app and web services run as the non-root user.
     cap_drop:
       - ALL
     cap_add:
       - SYS_ADMIN
       - SETUID
       - SETGID
-      - CHOWN
       - SETPCAP
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - KILL
+      - NET_BIND_SERVICE
     devices:
       - /dev/fuse:/dev/fuse
-    # GUI is published on loopback ONLY. Auth + TLS are enforced inside the container.
-    # No VNC/websockify port is ever published.
+    # The GUI is HTTPS with a login page, served by the container on 5800 (certs auto-generated in /config/certs).
+    # Reach it from NPM over the `internal` network (https://icedrive:5800), or publish on loopback ONLY:
     #ports:
-    #  - "127.0.0.1:${GUI_PORT:-6443}:8443"
+    #  - "127.0.0.1:${GUI_PORT:-6443}:5800"
+    # The VNC port (5900) is never published.
     volumes:
-      - ${DATA_DIR:-/volume1/docker/icedrive}/config:/config   # login/keyring, TLS, auth, app settings
-      - ${DATA_DIR:-/volume1/docker/icedrive}/cache:/cache      # set the app's cache location to /cache in Settings
-      - ${DATA_DIR:-/volume1/docker/icedrive}/logs:/logs
-      # FUSE mounts the app creates at ~/Icedrive/Mount and ~/Icedrive/MountCrypto.
+      - ${DATA_DIR:-/volume1/docker/icedrive}/config:/config   # login/keyring, TLS, web-login db, app settings, logs
+      # FUSE mounts the app creates at ~/Icedrive/Mount and ~/Icedrive/MountCrypto (HOME=/config).
       # rshared = mounts made inside the container propagate OUT to the host (and to rslave consumers).
       - type: bind
         source: ${MOUNT_DIR:-/volume1/docker/icedrive/mount}
-        target: /home/icedrive/Icedrive
+        target: /config/Icedrive
         bind:
           propagation: rshared
           create_host_path: false
