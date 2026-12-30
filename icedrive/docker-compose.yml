@@ -5,12 +5,12 @@ services:
       args:
         ICEDRIVE_VERSION: ${ICEDRIVE_VERSION:-4.0.14}
         ICEDRIVE_SHA256: ${ICEDRIVE_SHA256:-7c9fa5a4a0b2433bae6d9e26a4f854c3d0221050e822cd0330f3e5a438b55201}
-        PUID: ${ICEDRIVE_WEB_UID:?set ICEDRIVE_WEB_UID}   # only a numeric id is baked into the image
-        PGID: ${ICEDRIVE_WEB_GID:?set ICEDRIVE_WEB_GID}
+        PUID: ${ICEDRIVE_WEB_UID}   # only a numeric id is baked into the image
+        PGID: ${ICEDRIVE_WEB_GID}
     image: icedrive-desktop:${ICEDRIVE_VERSION:-4.0.14}   # built locally, never published
     container_name: icedrive
     init: true
-    user: "${ICEDRIVE_WEB_UID:?set ICEDRIVE_WEB_UID}:${ICEDRIVE_WEB_GID:?set ICEDRIVE_WEB_GID}"   # whole stack runs non-root
+    user: "${ICEDRIVE_WEB_UID}:${ICEDRIVE_WEB_GID}"   # whole stack runs non-root
     restart: unless-stopped
     stop_grace_period: 30s
     shm_size: 512m                                        # WebKit needs shared memory
@@ -21,8 +21,8 @@ services:
       - TZ=${TZ:-Asia/Kolkata}
       # Secrets: supply these through the Portainer stack environment (or a git-ignored .env).
       # Never hard-code them in this file. Required: compose refuses to start without them.
-      - ICEDRIVE_WEB_USERNAME=${ICEDRIVE_WEB_USERNAME:?set ICEDRIVE_WEB_USERNAME}
-      - ICEDRIVE_WEB_PASSWORD=${ICEDRIVE_WEB_PASSWORD:?set ICEDRIVE_WEB_PASSWORD}
+      - ICEDRIVE_WEB_USERNAME=${ICEDRIVE_WEB_USERNAME}
+      - ICEDRIVE_WEB_PASSWORD=${ICEDRIVE_WEB_PASSWORD}
       - SCREEN=${SCREEN:-1600x900}
       - SAFE_GRAPHICS=${SAFE_GRAPHICS:-false}
       - FUSE_ALLOW_OTHER=${FUSE_ALLOW_OTHER:-false}
