@@ -15,10 +15,10 @@ here re-implements it (no rclone/WebDAV/custom client).
 |---|---|
 | Entry point | One TLS port (8443 in container), published **only on `127.0.0.1:${GUI_PORT}`** |
 | Authentication | nginx inside the container: **mandatory HTTP basic auth on every path incl. websocket**, bcrypt hash, no default password |
-| Credentials | `ICEDRIVE_WEB_USERNAME` / `ICEDRIVE_WEB_PASSWORD` (min 12 chars) come from the Portainer stack environment or a private, git-ignored `.env`. Compose refuses to start without them. Re-hashed (bcrypt) on each start and removed from the process environment; **never logged**. They are visible to anyone who can run `docker inspect` (root/docker group) |
+| Credentials | `ICEDRIVE_WEB_USERNAME` / `ICEDRIVE_WEB_PASSWORD` (min 12 chars) come from the env file (`/data/secret.env`, the Portainer data folder). The container refuses to start without them. Re-hashed (bcrypt) on each start and removed from the process environment; **never logged**. They are visible to anyone who can run `docker inspect` (root/docker group) |
 | VNC / websockify | Bound to `127.0.0.1` *inside* the container, never published |
 | TLS | Self-signed cert generated on first start (drop your own `server.crt`/`server.key` in `config/tls/`) |
-| Process user | Non-root (`ICEDRIVE_WEB_UID:ICEDRIVE_WEB_GID`, never 0), `cap_drop: ALL`, only `SYS_ADMIN` added, not privileged |
+| Process user | Starts as root for under a second to map the app user to `ICEDRIVE_WEB_UID:ICEDRIVE_WEB_GID` (read from the env file at runtime), then **permanently drops to that non-root user**. Ids 0/non-numeric are rejected. Capability bounding set is cut to `SYS_ADMIN` only (FUSE). Not privileged |
 | Logs | nginx access log disabled; no credentials echoed |
 
 Limits: basic auth has no lockout (only a coarse rate limit), so the password must stay long/random.
@@ -40,26 +40,31 @@ logins (Authentik, then the container's basic auth).
 
 ## Install on the NAS
 
-Required variables (no defaults, nothing is committed): `ICEDRIVE_WEB_USERNAME`, `ICEDRIVE_WEB_PASSWORD`,
-`ICEDRIVE_WEB_UID`, `ICEDRIVE_WEB_GID`. Set them as environment variables of the **Portainer stack**
-(same way the other stacks here use `${UID}`/`${GID}`), or in a private `.env` copied from `.env.example`.
-Get the ids with `id <nas-user>` (use a normal user, not root).
+Put these four keys in `/data/secret.env` (the Portainer data folder, same as the other stacks here). That file is
+loaded by compose at runtime and is never committed:
+
+```
+ICEDRIVE_WEB_USERNAME=<gui login name>
+ICEDRIVE_WEB_PASSWORD=<min 12 chars, long and random>
+ICEDRIVE_WEB_UID=<numeric uid of a normal NAS user; `id <user>`; never 0>
+ICEDRIVE_WEB_GID=<numeric gid; `id <user>`>
+```
+Use another file with `ICEDRIVE_SECRET_ENV=/path/to/file`. Non-secret options (`DATA_DIR`, `MOUNT_DIR`, `GUI_PORT`, ...) are
+in `.env.example` and are optional.
 
 ```sh
-# 1. folders (use your ICEDRIVE_WEB_UID:ICEDRIVE_WEB_GID)
-mkdir -p /volume1/docker/icedrive/{config,cache,logs,mount,stack}
+# 1. folders, owned by the same uid:gid you put in secret.env
+mkdir -p /volume1/docker/icedrive/{config,cache,logs,mount}
 chown -R <uid>:<gid> /volume1/docker/icedrive/{config,cache,logs,mount}
-# 2. copy this folder's contents to /volume1/docker/icedrive/stack, then:
-cd /volume1/docker/icedrive/stack && cp .env.example .env && chmod 600 .env   # fill the 4 variables
-# 3. (host) make the mount dir shared, see "Mount sharing"
+# 2. (host) make the mount dir shared, see "Mount sharing"
 sudo MOUNT_DIR=/volume1/docker/icedrive/mount sh scripts/host/make-shared.sh --check
-# 4. build locally (never published) and start
-docker compose build && docker compose up -d
+# 3. deploy: Portainer "Repository" stack (compose path icedrive/docker-compose.yml), or on the NAS:
+docker compose build && docker compose up -d      # builds locally, never pulls or publishes
 ```
 Open `https://127.0.0.1:6443` (from the NAS, or via SSH tunnel `ssh -L 6443:127.0.0.1:6443 nas`) and log in with
 `ICEDRIVE_WEB_USERNAME`/`ICEDRIVE_WEB_PASSWORD`. Then sign in to Icedrive, point the **virtual drive cache location**
 to `/cache` in Settings, and enable "connect at launch".
-Rotate the GUI password: change the variable and `docker compose up -d --force-recreate`.
+Rotate the GUI password: edit `secret.env` and recreate the container (`docker compose up -d --force-recreate`).
 
 ## Mount sharing (the critical part: untested on DSM)
 

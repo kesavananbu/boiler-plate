@@ -11,7 +11,8 @@ ARG ICEDRIVE_VERSION=4.0.14
 ARG ICEDRIVE_SHA256=7c9fa5a4a0b2433bae6d9e26a4f854c3d0221050e822cd0330f3e5a438b55201
 ARG ICEDRIVE_URL=https://cdn.icedrive.net/static/apps/linux/Icedrive_${ICEDRIVE_VERSION}_amd64.deb
 
-# Non-root runtime user. Match your Synology user/group (see .env).
+# Placeholder ids for the 'icedrive' account. At container start the entrypoint re-maps it to
+# ICEDRIVE_WEB_UID/ICEDRIVE_WEB_GID (read from the env file at runtime) and drops root.
 ARG PUID=1000
 ARG PGID=1000
 
@@ -68,7 +69,7 @@ COPY scripts/entrypoint.sh scripts/icedrive.sh scripts/healthcheck.sh \
 RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/icedrive.sh \
       /usr/local/bin/healthcheck.sh /usr/local/bin/validate-mounts.sh
 
-USER icedrive
+# No USER directive: entrypoint.sh starts as root only to map ids, then drops to the app user.
 ENV HOME=/home/icedrive \
     XDG_CONFIG_HOME=/config/xdg/config \
     XDG_DATA_HOME=/config/xdg/data \

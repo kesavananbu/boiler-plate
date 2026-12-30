@@ -4,6 +4,11 @@
 # On host/consumer:  validate-mounts.sh /path/to/mount [more paths...]
 # Exit codes: 0 all ok, 1 not mounted, 2 stale/unresponsive, 3 mounted but unreadable (permissions).
 set -u
+# When run via `docker exec` (root), act as the app user: FUSE mounts without allow_other deny everyone else, root included.
+if [ "$(id -u)" = "0" ]; then
+  _pid="$(pgrep -x nginx | head -1)"
+  [ -n "$_pid" ] && exec setpriv --reuid="$(stat -c %u /proc/$_pid)" --regid="$(stat -c %g /proc/$_pid)" --clear-groups "$0" "$@"
+fi
 paths=("$@")
 [ ${#paths[@]} -eq 0 ] && paths=("$HOME/Icedrive/Mount" "$HOME/Icedrive/MountCrypto")
 rc=0

@@ -26,8 +26,14 @@ echo "$pub" | grep -vq '127\.0\.0\.1' && bad "a port is published on a non-loopb
 echo "$pub" | grep -Eq '5901|6081' && bad "VNC/websockify published" || ok "VNC (5901) and websockify (6081) not published"
 [ "$(docker inspect -f '{{.HostConfig.Privileged}}' "$C")" = "false" ] && ok "not privileged" || bad "privileged!"
 echo "caps added: $(docker inspect -f '{{.HostConfig.CapAdd}}' "$C")  dropped: $(docker inspect -f '{{.HostConfig.CapDrop}}' "$C")"
-[ "$(docker exec "$C" id -u)" != "0" ] && ok "runs as non-root" || bad "runs as root"
+# Container starts as root only to map ids, then drops. Verify the REAL service processes.
+uids="$(docker exec "$C" sh -c 'for n in Icedrive nginx xfce4-session Xtigervnc; do for p in $(pgrep -x $n); do stat -c %u /proc/$p; done; done' | sort -u | tr '\n' ' ')"
+echo "service process uids: $uids"
+{ [ -n "$uids" ] && ! echo "$uids" | grep -qw 0; } && ok "all service processes run as non-root" || bad "a service process runs as root"
+cb="$(docker exec "$C" sh -c 'p=$(pgrep -x Icedrive | head -1); grep CapBnd /proc/$p/status' | awk '{print $2}')"
+[ "$cb" = "0000000000200000" ] && ok "app capability bounding set is SYS_ADMIN only" || bad "app CapBnd=$cb (expected 0000000000200000)"
 docker logs "$C" 2>&1 | grep -qiE "password[:=]" && bad "credential-looking text in logs" || ok "no credential-looking text in logs"
-docker exec "$C" sh -c 'stat -c "%a %n" /config/auth/* /config/tls/server.key' | awk '{ if ($1!="600") {print "FAIL  perms " $0; f=1} } END{exit f}' \
-  && ok "secret files are 0600" || bad "secret file permissions too open"
+perms="$(docker exec "$C" sh -c 'p=$(pgrep -x nginx | head -1); exec setpriv --reuid=$(stat -c %u /proc/$p) --regid=$(stat -c %g /proc/$p) --clear-groups sh -c "stat -c \"%a %n\" /config/auth/* /config/tls/server.key"' 2>&1)"
+echo "$perms" | sed 's/^/  /'
+{ [ -n "$perms" ] && ! echo "$perms" | grep -vq '^600 '; } && ok "secret files are 0600" || bad "secret file permissions too open (or unreadable)"
 echo "---- $pass passed, $fail failed"; exit $((fail>0))
