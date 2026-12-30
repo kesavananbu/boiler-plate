@@ -8,6 +8,9 @@ services:
         PUID: ${ICEDRIVE_WEB_UID:?set ICEDRIVE_WEB_UID}   # only a numeric id is baked into the image
         PGID: ${ICEDRIVE_WEB_GID:?set ICEDRIVE_WEB_GID}
     image: icedrive-desktop:${ICEDRIVE_VERSION:-4.0.14}   # built locally, never published
+    # The image only exists after a local build, so skip registry pulls (Portainer runs `compose pull`
+    # first and would fail with "pull access denied"). `build` = always build from this Dockerfile on up.
+    pull_policy: build
     container_name: icedrive
     init: true
     user: "${ICEDRIVE_WEB_UID:?set ICEDRIVE_WEB_UID}:${ICEDRIVE_WEB_GID:?set ICEDRIVE_WEB_GID}"   # whole stack runs non-root
