@@ -1,0 +1,6 @@
+.env
+*.pem
+*.key
+initial-password.txt
+# NAS data dirs live outside the repo (DATA_DIR); if you point DATA_DIR inside it, ignore them:
+/data/

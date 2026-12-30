@@ -1,0 +1,20 @@
+# Example consumer: reads the Icedrive mount read-only. Copy the volume block into your own service.
+# The consumer MUST run as the same UID:GID as icedrive unless FUSE_ALLOW_OTHER=true was proven to work
+# (the official app mounts WITHOUT allow_other, so other UIDs, even root, are denied by the kernel).
+services:
+  icedrive-consumer:
+    image: alpine:3.20
+    container_name: icedrive-consumer
+    user: "${ICEDRIVE_WEB_UID:?set ICEDRIVE_WEB_UID}:${ICEDRIVE_WEB_GID:?set ICEDRIVE_WEB_GID}"
+    command: ["sleep", "infinity"]
+    volumes:
+      - type: bind
+        source: ${MOUNT_DIR:-/volume1/docker/icedrive/mount}/Mount
+        target: /cloud/icedrive
+        read_only: true
+        bind:
+          propagation: rslave        # receives mounts from the host; never sends any back
+          create_host_path: false
+    # Do NOT mount /dev/fuse or add capabilities here. Consumers need neither.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
