@@ -1,4 +1,5 @@
 # Example consumer: reads the Icedrive mount read-only. Copy the volume block into your own service.
+# Set ICEDRIVE_WEB_UID/GID in the environment of THIS stack (compose cannot read them from env_file).
 # The consumer MUST run as the same UID:GID as icedrive unless FUSE_ALLOW_OTHER=true was proven to work
 # (the official app mounts WITHOUT allow_other, so other UIDs, even root, are denied by the kernel).
 services:

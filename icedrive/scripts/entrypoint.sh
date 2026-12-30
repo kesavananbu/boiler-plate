@@ -1,16 +1,39 @@
 #!/bin/bash
-# Container entrypoint (runs as the non-root icedrive user).
-# Bootstraps persistent state and credentials, then starts supervisord.
+# Container entrypoint.
+# Phase 1 (root, < 1 s): map the app user to ICEDRIVE_WEB_UID/GID (read at RUNTIME from the env file,
+#   so they can live in secret.env), then permanently drop to that non-root user. Nothing else runs as root.
+# Phase 2 (non-root): bootstrap persistent state and credentials, then start supervisord.
 # Never prints passwords. Generated internal secrets (keyring password) go to 0600 files under /config/auth.
 set -euo pipefail
 umask 077
+
+log() { echo "[entrypoint] $*"; }
+
+if [ "$(id -u)" = "0" ]; then
+  uid="${ICEDRIVE_WEB_UID:-}"; gid="${ICEDRIVE_WEB_GID:-}"
+  case "$uid" in ''|*[!0-9]*) log "FATAL: ICEDRIVE_WEB_UID must be a number (e.g. from 'id <nas-user>')."; exit 1 ;; esac
+  case "$gid" in ''|*[!0-9]*) log "FATAL: ICEDRIVE_WEB_GID must be a number (e.g. from 'id <nas-user>')."; exit 1 ;; esac
+  if [ "$uid" -eq 0 ] || [ "$gid" -eq 0 ]; then
+    log "FATAL: ICEDRIVE_WEB_UID/GID must not be 0 (root). Use a normal NAS user's ids."; exit 1
+  fi
+  # Point the pre-created 'icedrive' account at the requested ids (edits only /etc/passwd and /etc/group;
+  # no recursive chown, so a FUSE mount under the home directory is never touched).
+  getent group "$gid" >/dev/null || groupmod -o -g "$gid" icedrive
+  sed -i "s|^icedrive:x:[0-9]*:[0-9]*:|icedrive:x:${uid}:${gid}:|" /etc/passwd
+  chown "$uid:$gid" /home/icedrive
+  # Docker's log pipes are created for root; supervisor re-opens /dev/stdout later as the app user.
+  chown "$uid:$gid" /proc/self/fd/1 /proc/self/fd/2 2>/dev/null || true
+  unset ICEDRIVE_WEB_UID ICEDRIVE_WEB_GID
+  # Drop privileges for good and shrink the capability bounding set to SYS_ADMIN (needed for FUSE only).
+  exec setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+       --bounding-set=-setuid,-setgid,-chown,-setpcap --inh-caps=-all \
+       /usr/local/bin/entrypoint.sh "$@"
+fi
 
 SCREEN="${SCREEN:-1600x900}"
 export SCREEN
 AUTH=/config/auth
 TLS=/config/tls
-
-log() { echo "[entrypoint] $*"; }
 
 # --- persistent dirs (volumes) ---
 mkdir -p "$AUTH" "$TLS" /config/xdg/config /config/xdg/data /cache/xdg /logs \
