@@ -1,0 +1,2 @@
+# Shell scripts, Dockerfile and configs must keep LF line endings (CRLF breaks the #! line inside the image).
+* text=auto eol=lf
