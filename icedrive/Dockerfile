@@ -1,44 +1,58 @@
 # Icedrive Desktop 4 (official Linux DEB) with a browser GUI (noVNC) that
 # enforces its own authentication + TLS inside the container.
 #
+# Build layout (why it is split): a failed RUN is never cached, so anything flaky must not share a
+# layer with the big package install. Stage "fetch" = small, network-flaky download + verification.
+# The final stage's heavy apt layer (~700 MB) does not depend on the Icedrive version/hash, so a failed
+# or repeated download never repeats it, and updating Icedrive reuses it.
+#
 # Base image pinned by digest (ubuntu:24.04 as of 2026-12-29).
-FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 
-# --- Icedrive artifact: pinned version + SHA256, build fails on any mismatch ---
-# The vendor publishes no checksums and re-uploads files under the same name,
-# so the hash below was computed by us. To update, see readme.md.
+# ---------- stage 1: fetch + verify the official DEB (small, cheap to retry) ----------
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS fetch
+# Pinned version + SHA256, build fails on any mismatch. The vendor publishes no checksums and
+# re-uploads files under the same name, so the hash below was computed by us. To update, see readme.md.
 ARG ICEDRIVE_VERSION=4.0.14
 ARG ICEDRIVE_SHA256=7c9fa5a4a0b2433bae6d9e26a4f854c3d0221050e822cd0330f3e5a438b55201
 ARG ICEDRIVE_URL=https://cdn.icedrive.net/static/apps/linux/Icedrive_${ICEDRIVE_VERSION}_amd64.deb
+RUN apt-get -o Acquire::Retries=5 update \
+    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    curl -fsSL --retry 6 --retry-all-errors --retry-delay 3 -o /icedrive.deb "$ICEDRIVE_URL"; \
+    echo "${ICEDRIVE_SHA256}  /icedrive.deb" | sha256sum -c - \
+      || { echo "FATAL: SHA256 mismatch for Icedrive DEB. The vendor file changed or the URL is wrong. Refusing to build." >&2; exit 1; }; \
+    got="$(dpkg-deb -f /icedrive.deb Version 2>/dev/null || true)"; \
+    [ "$got" = "$ICEDRIVE_VERSION" ] \
+      || { echo "FATAL: DEB version '$got' != expected $ICEDRIVE_VERSION" >&2; exit 1; }
 
-# Placeholder ids for the 'icedrive' account. At container start the entrypoint re-maps it to
-# ICEDRIVE_WEB_UID/ICEDRIVE_WEB_GID (read from the env file at runtime) and drops root.
-ARG PUID=1000
-ARG PGID=1000
+# ---------- stage 2: runtime image ----------
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# One heavy layer: all packages INCLUDING the Icedrive DEB's own dependencies (fuse3, WebKitGTK 4.1,
+# GTK 3, appindicator), so installing the DEB later needs no `apt-get update` and no download.
+# Acquire::Retries retries individual package downloads on flaky connections.
+RUN apt-get -o Acquire::Retries=5 update && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
       ca-certificates curl openssl apache2-utils procps psmisc \
       tigervnc-standalone-server novnc websockify \
       nginx-light supervisor \
       dbus dbus-x11 gnome-keyring libsecret-tools \
       xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-settings xfce4-terminal thunar \
       fonts-dejavu-core adwaita-icon-theme \
-      fuse3 \
+      fuse3 libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Download the official DEB, verify, check it is the version we asked for,
-# then install (pulls libwebkit2gtk-4.1-0, libgtk-3-0, libayatana-appindicator3-1, fuse3).
-RUN set -eu; \
-    curl -fsSL --retry 6 --retry-all-errors --retry-delay 3 -o /tmp/icedrive.deb "$ICEDRIVE_URL"; \
-    echo "${ICEDRIVE_SHA256}  /tmp/icedrive.deb" | sha256sum -c - \
-      || { echo "FATAL: SHA256 mismatch for Icedrive DEB. The vendor file changed or the URL is wrong. Refusing to build." >&2; exit 1; }; \
-    got="$(dpkg-deb -f /tmp/icedrive.deb Version)"; \
-    [ "$got" = "$ICEDRIVE_VERSION" ] \
-      || { echo "FATAL: DEB version $got != expected $ICEDRIVE_VERSION" >&2; exit 1; }; \
-    apt-get update; apt-get install -y --no-install-recommends /tmp/icedrive.deb; \
-    rm -rf /tmp/icedrive.deb /var/lib/apt/lists/*
+# Install the verified DEB. Its dependencies are already present, so this is offline and quick.
+COPY --from=fetch /icedrive.deb /tmp/icedrive.deb
+RUN apt-get install -y --no-install-recommends /tmp/icedrive.deb \
+    && rm -f /tmp/icedrive.deb
+
+# Placeholder ids for the 'icedrive' account. At container start the entrypoint re-maps it to
+# ICEDRIVE_WEB_UID/ICEDRIVE_WEB_GID (read from the env file at runtime) and drops root.
+ARG PUID=1000
+ARG PGID=1000
 
 # Ubuntu 24.04 ships a uid-1000 "ubuntu" user; replace it with ours.
 RUN (userdel -r ubuntu 2>/dev/null || true) && (groupdel ubuntu 2>/dev/null || true) \
