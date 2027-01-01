@@ -20,9 +20,9 @@ services:
     #   ICEDRIVE_WEB_USERNAME, ICEDRIVE_WEB_PASSWORD (>= 12 chars), ICEDRIVE_WEB_UID, ICEDRIVE_WEB_GID
     # They are read at container runtime; the container refuses to start if any is missing/invalid.
     env_file:
-      - ${ICEDRIVE_SECRET_ENV:-/data/secret.env}
+      - /data/secret.env
     environment:
-      - TZ=${TZ:-Asia/Kolkata}
+      - TZ=Asia/Kolkata
       - DISPLAY_WIDTH=${DISPLAY_WIDTH:-1600}
       - DISPLAY_HEIGHT=${DISPLAY_HEIGHT:-900}
       - SAFE_GRAPHICS=${SAFE_GRAPHICS:-false}
@@ -51,7 +51,8 @@ services:
     #  - "127.0.0.1:${GUI_PORT:-6443}:5800"
     # The VNC port (5900) is never published.
     volumes:
-      - ${DATA_DIR:-/volume1/docker/icedrive}/config:/config   # login/keyring, TLS, web-login db, app settings, logs
+      - /etc/localtime:/etc/localtime:ro
+      - /volume1/docker/icedrive}/config:/config   # login/keyring, TLS, web-login db, app settings, logs
       # FUSE mounts the app creates at ~/Icedrive/Mount and ~/Icedrive/MountCrypto (HOME=/config).
       # rshared = mounts made inside the container propagate OUT to the host (and to rslave consumers).
       - type: bind
