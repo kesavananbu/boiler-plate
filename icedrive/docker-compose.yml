@@ -43,6 +43,12 @@ services:
       - FOWNER
       - KILL
       - NET_BIND_SERVICE
+    # Docker's default AppArmor profile (docker-default) denies mount(2) even with SYS_ADMIN, which makes the app's
+    # FUSE mount fail ("FUSE 3 could not mount ..."). Proven on DSM 7.2 (kernel 4.4): the same bare FUSE mount fails
+    # under docker-default and succeeds with apparmor=unconfined. This only lifts AppArmor for THIS container;
+    # it stays non-root, not privileged, and capabilities stay dropped except the list above.
+    security_opt:
+      - apparmor=unconfined
     devices:
       - /dev/fuse:/dev/fuse
     # The GUI is HTTPS with a login page, served by the container on 5800 (certs auto-generated in /config/certs).
@@ -61,6 +67,17 @@ services:
         bind:
           propagation: rshared
           create_host_path: false
+      # Optional: a NAS folder for Icedrive Backup & Sync (upload local files without connecting the drive).
+      # Set BACKUP_DIR in the Portainer stack environment (or a git-ignored .env), e.g. /volume1/homes/<user>/Backups,
+      # so the real path/username never lives in git. In the app pick /backup as the local folder.
+      # Default = an empty folder under the stack dir. Read-only by default; set BACKUP_READ_ONLY=false if you need
+      # the app to write into it (restore, two-way sync). The folder must be readable (writable if rw) by ICEDRIVE_WEB_UID.
+      - type: bind
+        source: ${BACKUP_DIR:-/volume1/docker/icedrive/backup}
+        target: /backup
+        read_only: ${BACKUP_READ_ONLY:-true}
+        bind:
+          create_host_path: true
     networks:
       - internal
     healthcheck:
