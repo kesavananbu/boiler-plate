@@ -24,6 +24,7 @@ here re-implements it (no rclone/WebDAV/custom client).
 
 Limits: the login page has no account lockout, so the password must stay long/random.
 `no-new-privileges` is intentionally **not** set: the setuid `fusermount3` helper needs it off.
+`security_opt: apparmor=unconfined` is also required on DSM: Docker's default AppArmor profile denies `mount(2)` even with `SYS_ADMIN`, so the app's FUSE mount fails without it (verified with a bare FUSE mount test). It only lifts AppArmor for this container.
 `SYS_ADMIN` is broad; it is the minimum that lets a non-root FUSE mount work without `privileged`. The other added
 capabilities (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `KILL`, `SETUID`, `SETGID`, `SETPCAP`, `NET_BIND_SERVICE`) are what the base
 image's root init needs; each was found by running with `cap_drop: ALL` and adding only what failed.
@@ -67,6 +68,14 @@ Open the GUI (via NPM, or uncomment `ports:` and use `https://127.0.0.1:6443` fr
 log in with `ICEDRIVE_WEB_USERNAME`/`ICEDRIVE_WEB_PASSWORD`. Then sign in to Icedrive and enable "connect at launch".
 The app's cache lives under `/config/xdg/cache` (in the `config` volume) unless you change it in Settings.
 Rotate the GUI password: edit `secret.env` and recreate the container (`docker compose up -d --force-recreate`).
+
+## Backup & Sync without the virtual drive (optional)
+
+To back up a NAS folder to Icedrive without connecting the drive, set `BACKUP_DIR` (Portainer stack environment, or a
+git-ignored `.env`) to the folder, for example `/path`, and redeploy. It appears inside the container
+at `/backup`, read-only by default (`BACKUP_READ_ONLY=false` to allow writes). In the app, add `/backup` as the local folder
+for Backup & Sync. The folder must be readable by `ICEDRIVE_WEB_UID`. Not tested with a real account yet. Unset,
+`BACKUP_DIR` falls back to an empty `/volume1/docker/icedrive/backup`. Do not put the real path in the compose file.
 
 ## Mount sharing (the critical part: untested on DSM)
 
