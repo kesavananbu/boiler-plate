@@ -72,10 +72,10 @@ Rotate the GUI password: edit `secret.env` and recreate the container (`docker c
 ## Backup & Sync without the virtual drive (optional)
 
 To back up a NAS folder to Icedrive without connecting the drive, set `BACKUP_DIR` (Portainer stack environment, or a
-git-ignored `.env`) to the folder, for example `/volume1/homes/<user>/Backups`, and redeploy. It appears inside the container
+git-ignored `.env`) to the folder, for example `/path`, and redeploy. It appears inside the container
 at `/backup`, read-only by default (`BACKUP_READ_ONLY=false` to allow writes). In the app, add `/backup` as the local folder
 for Backup & Sync. The folder must be readable by `ICEDRIVE_WEB_UID`. Not tested with a real account yet. Unset,
-`BACKUP_DIR` falls back to an empty `/volume1/docker/icedrive/backup`. Do not put the real path or your username in the compose file.
+`BACKUP_DIR` falls back to an empty `/volume1/docker/icedrive/backup`. Do not put the real path in the compose file.
 
 ## Mount sharing (the critical part: untested on DSM)
 

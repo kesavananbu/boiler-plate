@@ -68,8 +68,8 @@ services:
           propagation: rshared
           create_host_path: false
       # Optional: a NAS folder for Icedrive Backup & Sync (upload local files without connecting the drive).
-      # Set BACKUP_DIR in the Portainer stack environment (or a git-ignored .env), e.g. /volume1/homes/<user>/Backups,
-      # so the real path/username never lives in git. In the app pick /backup as the local folder.
+      # Set BACKUP_DIR in the Portainer stack environment (or a git-ignored .env), e.g. /path,
+      # so the real path never lives in git. In the app pick /backup as the local folder.
       # Default = an empty folder under the stack dir. Read-only by default; set BACKUP_READ_ONLY=false if you need
       # the app to write into it (restore, two-way sync). The folder must be readable (writable if rw) by ICEDRIVE_WEB_UID.
       - type: bind
